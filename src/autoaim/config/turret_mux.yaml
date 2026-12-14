@@ -39,6 +39,43 @@ turret_yaw_mux:
     default_idle_target_x: 6.0
     default_idle_target_y: 4.0
 
+    # --- SCAN (ricerca) quando non c'e' detection ---
+    # Priorita': CV > SCAN > IDLE_TARGET > FREEZE.
+    # Il loop parte SOLO quando /micro_status[5] (game_progress) == 4
+    # da almeno scan_match_start_delay secondi. Prima di allora la state
+    # machine resta INACTIVE: nessun comando accumula durante il manuale.
+    # A ogni (ri)entrata (inizio match, fine di un ingaggio CV, fine di uno
+    # spin) il comando riparte dallo yaw reale, torna piano allo yaw
+    # iniziale (fase RETURN, ramo 2*pi piu' vicino) e riavvia lo sweep con
+    # il timer dei 15 s azzerato. Il comando yaw e' additivo/continuo:
+    # il 360 si fa comandando yaw + 2*pi.
+    enable_scan_when_no_detection: true
+    scan_amplitude_deg: 60.0        # sweep +/-60 gradi attorno allo yaw iniziale
+    scan_yaw_rate_deg_s: 30.0       # velocita' sweep e RETURN
+    scan_spin_timeout: 15.0         # dopo 15 s di sweep senza detection -> 360
+    scan_spin_rate_deg_s: 30.0      # velocita' del 360 (12 s a 30 deg/s)
+    scan_spin_direction: 1.0        # +1.0 o -1.0
+    scan_center_offset_deg: 0.0     # offset applicato alla cattura del centro
+    scan_pitch_mode: hold_entry     # hold_entry | static
+    scan_pitch_static: 0.0
+
+    # Gate sul match (game_progress da /micro_status).
+    scan_require_match: true
+    scan_game_progress_index: 5     # RX[5]: 4 = in match
+    scan_match_progress_value: 4
+    scan_match_start_delay: 10.0    # il loop parte a inizio match + 10 s
+
+    # Centro dello sweep: "match_start" = yaw del micro NELL'ISTANTE in cui
+    # game_progress passa a 4 (ri-catturato a ogni nuovo inizio match; il
+    # delay di 10 s ritarda solo la partenza del loop, non questo
+    # riferimento). "boot" = yaw al primo /micro_status.
+    scan_center_source: match_start
+
+    # Se la torretta non segue il comando oltre questa soglia (micro ancora
+    # in manuale, pipeline torretta disabilitata...), il ciclo viene
+    # ri-seminato dallo yaw reale. 0 disabilita.
+    scan_follow_error_limit_deg: 45.0
+
 micro_communications_node:
   ros__parameters:
     serial_port: /dev/ttyACM0

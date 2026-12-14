@@ -20,7 +20,7 @@
     # ── Camera capture (ZED SDK) ──
     resolution: "SVGA"       # VGA | SVGA | HD720 | HD1080 | HD1200 (per-eye left image)
     fps: 120
-    image_flip: true         # camera mounted upside-down (FLIP_MODE.ON)
+    image_flip: false         # camera mounted upside-down (FLIP_MODE.ON)
     auto_exposure: false     # false -> manual exposure/gain below (AEC_AGC off)
     exposure: 60             # ZED EXPOSURE setting, manual mode only
     gain: 50                 # ZED GAIN setting, manual mode only

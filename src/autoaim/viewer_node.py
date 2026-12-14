@@ -49,6 +49,19 @@ def wrap_pi(a: float) -> float:
         a += 2.0 * math.pi
     return a
 
+CLASS_NAMES = {
+    "0": "blue_armor",
+    "1": "grey_armor",  #prima int
+    "2": "red_armor",
+}
+
+DRAW_COLOR = {
+    'blue' : (255, 0, 0),
+    'red' : (0,0,255),
+    'grey' : (160,160,160),
+    'unknown': (0,255,255),
+}
+
 
 class ViewerNode(Node):
     def __init__(self):
@@ -59,6 +72,8 @@ class ViewerNode(Node):
         self.enable_ros_logs = bool(self.declare_parameter("enable_ros_logs", False).value)
 
         self.detections = []
+        self.det_by_stamp= {} #sec,nanosec
+
         self.keypoint_detections = []  # ArmorKeypoint list, drawn as 4-point polygons
 
         # Absolute target command from /cmd_vel_AI, in micro convention [rad]
@@ -145,6 +160,13 @@ class ViewerNode(Node):
                 f"Viewer fire lock thresholds: yaw={self.fire_lock_yaw:.3f} rad, "
                 f"pitch={self.fire_lock_pitch:.3f} rad")
             self.get_logger().info(f'Viewer started — view {self.debug_image_topic} in RViz2')
+
+    """class_names={}
+
+    def prova(self, msg):
+        self.keypoint_detections=list(msg.detections)
+        for i in msg.detections:
+            class_names[i.class_id]=i.class_name  """
 
     def camera_info_cb(self, msg):
         self.img_w = int(msg.width)
@@ -258,7 +280,17 @@ class ViewerNode(Node):
         cv2.putText(frame, label, (min(dax + 14, w - 165), max(day - 8, 16)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.42, color, 1, cv2.LINE_AA)
 
+
+    def is_near_any(self, cx : float, cy : float, centers: list[tuple[float,float]], max_dist: float=30.0) -> bool:
+        for px,py in centers:
+            dist= math.hypot(cx-px, cy-py)
+            if dist <= max_dist:
+                return True
+        return False 
+
     def image_cb(self, msg):
+        #cv2.rectangle rettangolo giallo calcolato da bounding box /detector/armors(self.detections)
+        #cv2.line quadrilatero magenta collega i 4 punti di /detector/armors_keypoints(self.keypoint_detections) + 4 pallini bianchi
         try:
             frame = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
         except Exception:
@@ -282,22 +314,36 @@ class ViewerNode(Node):
         actively_tracking = self.tracking and cmd_fresh
 
         # YOLO bounding boxes
+        
+        seen_centers = []
+        max_dist = 30.0
+
+
         for det in self.detections:
-            cx = det.bbox.center.position.x
-            cy = det.bbox.center.position.y
+            cx = float(det.bbox.center.position.x)
+            cy = float(det.bbox.center.position.y)
+
+            if self.is_near_any(cx, cy, seen_centers, max_dist):
+                continue
+
+            seen_centers.append((cx,cy)) 
+
             bw = det.bbox.size_x
             bh = det.bbox.size_y
             x1, y1 = int(cx - bw/2), int(cy - bh/2)
             x2, y2 = int(cx + bw/2), int(cy + bh/2)
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 255), 2)
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255), 2)
+
             if det.results:
-                label = f"c{det.results[0].hypothesis.class_id} {det.results[0].hypothesis.score:.2f}"
+                cid=str(det.results[0].hypothesis.class_id) #int prima
+                name=CLASS_NAMES.get(cid, f"{cid}")
+                label = f"{name}"
                 cv2.putText(frame, label, (x1, y1 - 5),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 255, 255), 1, cv2.LINE_AA)
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 255, 255), 1, cv2.LINE_AA)
 
         # 4-point armor keypoints from the keypoint detector.
         # Convention from msg: TL, TR, BR, BL — draw as quadrilateral.
-        for kpd in self.keypoint_detections:
+        """for kpd in self.keypoint_detections:
             try:
                 kp = kpd.keypoints_xy  # length 8
                 valid = kpd.keypoint_valid  # length 4
@@ -313,20 +359,20 @@ class ViewerNode(Node):
                         cv2.line(frame, p1, p2, (255, 0, 255), 2)
                     for p in pts:
                         cv2.circle(frame, p, 3, (255, 255, 255), -1)
-                    label = f"kp c{kpd.class_id} {kpd.confidence:.2f}"
-                    (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.34, 1)
+                    #label = f"{kpd.class_name}"
+                    #(tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.34, 1)
                     min_x = min(p[0] for p in pts)
                     min_y = min(p[1] for p in pts)
                     max_y = max(p[1] for p in pts)
                     label_x = int(np.clip(min_x, 0, max(0, w - tw - 2)))
                     label_y = max_y + th + 6
-                    if label_y > h - 4:
-                        label_y = min_y - 8
-                    label_y = int(np.clip(label_y, th + 2, max(th + 2, h - 4)))
-                    cv2.putText(frame, label, (label_x, label_y),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.34, (255, 0, 255), 1, cv2.LINE_AA)
+                    #if label_y > h - 4:
+                        #label_y = min_y - 8
+                    #label_y = int(np.clip(label_y, th + 2, max(th + 2, h - 4)))
+                    #cv2.putText(frame, label, (label_x, label_y),
+                              #cv2.FONT_HERSHEY_SIMPLEX, 0.34, (255, 0, 255), 1, cv2.LINE_AA)
             except (AttributeError, IndexError):
-                continue
+                continue"""
 
         # Aim point. Prefer C++ /tracker/aim_pixels, but if it is missing/stale,
         # compute it from absolute target minus current micro angle.

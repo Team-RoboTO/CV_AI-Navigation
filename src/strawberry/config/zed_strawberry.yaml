@@ -1,0 +1,49 @@
+# ZED strawberry segmentation detector — camera + runtime configuration.
+#
+# Loaded automatically by `strawberry.launch.py` (or manually via `--params-file`).
+# The `/**` wildcard at the top tells ROS 2 to apply these parameters to the node
+# even if its name or namespace is remapped at launch time.
+/**:
+  ros__parameters:
+    # ── Inference / AI Model Settings ──
+    # Path to the TensorRT engine compiled on the target Jetson from yolov26_strawberry_V4.onnx:
+    engine_path: "/workspaces/isaac_ros-dev/AI-models/yolo26_strawberry_V4_fp16.engine"
+    # Minimum confidence score (0.0 .. 1.0) required to accept a strawberry detection.
+    # Raise (e.g. 0.35 - 0.45) to remove false positives; lower (e.g. 0.15) to catch faint ones:
+    threshold: 0.25
+    # Non-Maximum Suppression IoU threshold (0.0 .. 1.0), used only if the engine was
+    # exported with nms=False to merge overlapping boxes covering the same strawberry:
+    nms_iou: 0.45
+    # Sigmoid probability threshold (0.0 .. 1.0) to classify each ROI pixel as
+    # strawberry (255) vs background (0) inside the segmentation mask:
+    mask_threshold: 0.50
+    # ── ZED Camera Capture Settings ──
+    # Resolution of the ZED left camera stream:
+    #   - On ZED X Mini: supported modes are "SVGA" (960x600, up to 120 fps),
+    #     "HD1080" (1920x1080, up to 60 fps), and "HD1200" (1920x1200, up to 60 fps).
+    #   - On ZED 2 / 2i: supported modes are "VGA", "HD720", "HD1080".
+    resolution: "HD1200"
+    fps: 30 #prima 60
+    # Set `image_flip: true` if the ZED camera is physically mounted upside-down on the robot:
+    image_flip: false
+    # `auto_exposure: true` lets the ZED adjust brightness automatically for lab lighting.
+    # Set `false` only if you want fixed manual `exposure` and `gain` below:
+    auto_exposure: true
+    exposure: 60             # Manual ZED exposure (0..100), ignored when auto_exposure is true
+    gain: 50                 # Manual ZED gain (0..100), ignored when auto_exposure is true
+    auto_white_balance: true # Automatic color temperature adjustment
+
+    # ── ROS 2 Topic & Publishing Settings ──
+    # Publish `/strawberry/image_raw` every N frames (1 = every frame, 2 = every 2nd frame,
+    # 0 = disable raw image publishing):
+    publish_image_every: 1
+    # Whether to read and publish `/zed/imu_data` (not required for RViz strawberry testing):
+    publish_imu: false
+    # Publish `/camera_info` every N frames (latched via TRANSIENT_LOCAL QoS):
+    camera_info_every: 60
+    frame_id: "camera_color_optical_frame"
+    imu_frame_id: "zed_imu_link"
+    image_topic: "/strawberry/image_raw"
+    detections_topic: "/detector/strawberries"
+    bbox_topic: "/detector/strawberries_bbox"
+    enable_ros_logs: true

@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>strawberry</name>
+  <version>1.0.0</version>
+  <description>ZED + TensorRT YOLO26-seg strawberry detection/segmentation node and RViz2 viewer</description>
+  <maintainer email="team@example.com">team</maintainer>
+  <license>MIT</license>
+
+  <!-- Build tools required to compile the package and generate custom .msg interfaces -->
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+
+  <!-- Message dependencies used at both build time (.msg generation) and runtime -->
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>vision_msgs</depend>
+
+  <!-- Python runtime dependencies required when running the nodes and launch file -->
+  <exec_depend>rosidl_default_runtime</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+
+  <!-- Required by ROS 2 for any package that defines custom .msg / .srv interfaces -->
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

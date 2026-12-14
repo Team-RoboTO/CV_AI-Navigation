@@ -25,9 +25,9 @@ DEFAULT_CAMERA = "zed"
 DEBUG_SETTINGS = {
     "viewer_node_enable": True,           # Starts autoaim_viewer and /tracker/debug_image only when True.
     "detector_publish_debug_every": 0,     # /yolo/debug_image cadence; 0 means no debug-image publisher, 4 is useful on bench.
-    "detector_publish_json": True,        # /detector/armors_keypoints_json; debug echo only, tracker never reads it.
-    "autoaim_publish_markers": True,      # /tracker/marker RViz MarkerArray; skips MarkerArray construction when False.
-    "autoaim_publish_aim_pixels": True,   # /tracker/aim_pixels viewer aid; command math still runs for safety checks.
+    "detector_publish_json": False,        # /detector/armors_keypoints_json; debug echo only, tracker never reads it.
+    "autoaim_publish_markers": False,      # /tracker/marker RViz MarkerArray; skips MarkerArray construction when False.
+    "autoaim_publish_aim_pixels": False,   # /tracker/aim_pixels viewer aid; command math still runs for safety checks.
     "ros_log_sinks_enable": False,         # Master sink switch; False disables stdout, rosout, and external-lib ROS log output, including fatal output.
     "log_detector_enable": False,          # Detector log category; False passes enable_ros_logs=False and uses fatal as a backup ROS level.
     "log_autoaim_enable": False,           # Autoaim/tracker log category; False skips AA_RCLCPP_* wrappers before ROS logging.
@@ -119,14 +119,14 @@ def autoaim_params():
         {"light_ratio": 0.85},
         {"max_armor_distance": 6.0},
         {"max_armor_z": 4.0},
-        {"confirm_frames": 1},
-        {"lost_timeout": 0.75},
+        {"confirm_frames": 2},
+        {"lost_timeout": 0.50},
 
         # 30/40 were very high — probably raised to fight the lag caused by the
         # missing image<->angle sync (now fixed). High q makes the state track
         # measurement noise -> jittery commands -> fire-lock dropouts.
         # Start lower; raise again only if tracking feels sluggish AFTER the fix.
-        {"q_pos": 80.0},
+        {"q_pos": 100.0},
         # q_z DECOUPLED from q_pos: the height channel must NOT inherit the big
         # q_pos used to chase movers, or PnP z-jitter becomes phantom vertical
         # velocity and the pitch oscillates. Keep small.
@@ -139,7 +139,7 @@ def autoaim_params():
         {"r_yaw_slope": 0.005},
         {"max_oblique_deg": 65.0},
 
-        {"pitch_offset_deg": -2.0},
+        {"pitch_offset_deg": -2.5},
         {"yaw_offset_deg": 4.5},
 
         # 0.98 at ~100 Hz decays the velocity estimate to ~13%/s — a constant
@@ -174,7 +174,7 @@ def autoaim_params():
         # 1.0 rad @ ref 1 m -> ~0.33 rad window at 3 m: OK for tuning, loose for
         # a match. Against a fast spinner, timed shots need ~0.10-0.18 rad with
         # window_ref_dist ~3.0. Tighten once the static calibration is done.
-        {"angular_window": 0.65},
+        {"angular_window": 0.5},
         {"window_ref_dist": 3.0},
         {"min_fire_dist": 0.2},
         {"max_fire_dist": 6.0},
@@ -204,7 +204,7 @@ def autoaim_params():
         {"use_vyaw_from_timing": True},
         {"vyaw_timing_min_dt": 0.050},
         {"vyaw_timing_max_dt": 0.9},
-        {"vyaw_fire_threshold": 5.0},
+        {"vyaw_fire_threshold": 2.0},
 
         {"max_match_dist": 0.8},
         {"maha_threshold": 16.9},
@@ -212,20 +212,20 @@ def autoaim_params():
         {"switch_cooldown": 10},
         {"same_target_identity_dist": 1.0},
 
-        {"cmd_smooth_alpha": 0.80},
+        {"cmd_smooth_alpha": 1.00},
         # YAW stays at 1.0 (snappy, no lag for movers). PITCH can be smoothed
         # independently: lower toward ~0.6 ONLY if pitch is still nervous after
         # q_z + rate-limit + deadband. 1.0 = no smoothing (no added lag).
-        {"cmd_smooth_alpha_pitch": 0.75},
-        {"cmd_deadband_yaw": 0.02},
-        {"cmd_deadband_pitch": 0.015},
-        {"cmd_rate_limit_yaw": 5.0},
+        {"cmd_smooth_alpha_pitch": 1.0},
+        {"cmd_deadband_yaw": 0.01},
+        {"cmd_deadband_pitch": 0.01},
+        {"cmd_rate_limit_yaw": 0.0},
         # Pitch rate limit: ~2.0 rad/s (~114 deg/s). Real plate-height changes
         # are far slower than this, so it removes jitter without adding lag.
         # YAW stays 0.0 (unlimited) so fast movers are tracked snappily.
         {"cmd_rate_limit_pitch": 2.0},
-        {"fire_lock_yaw": 0.10},
-        {"fire_lock_pitch": 0.07},
+        {"fire_lock_yaw": 0.05},
+        {"fire_lock_pitch": 0.04},
 
         # ⚠ THESE TWO MUST BE EQUAL. Both describe the same physical fact —
         # whether the micro's pitch FEEDBACK has the opposite sign of its pitch
@@ -253,8 +253,6 @@ def autoaim_params():
         {"ego_velocity_scale_x": 1.0},
         {"ego_velocity_scale_y": 1.0},
         {"ego_velocity_max": 3.0},
-        {"ego_velocity_deadband": 0.20},
-        {"ego_velocity_lpf_alpha": 0.25},
         {"ego_position_max_drift": 0.0},
         {"chassis_heading_index": -1},
         {"gimbal.yaw_sign": 1.0},
@@ -292,6 +290,39 @@ def turret_mux_params():
         {"idle_pitch_static": 0.0},
         {"idle_target_z": 0.42},
         {"gimbal_height": 0.42},
+
+        # SCAN mode: armed ONLY when /micro_status[5] (game_progress) == 4
+        # for at least scan_match_start_delay s (match start + 10 s). Before
+        # that the state machine stays INACTIVE, so nothing accumulates while
+        # the robot is in manual/preparation and the manual->auto switch is
+        # clean. On every (re)entry — match start, end of a CV engagement,
+        # end of a spin — the command re-seeds from the actual micro yaw,
+        # RETURNs slowly (30 deg/s) to the initial yaw on the nearest 2*pi
+        # branch, then restarts the +/-60 deg sweep with the 15 s timer
+        # reset. After 15 s of sweep with no detection: one full 360 at
+        # 30 deg/s (additive yaw: cmd + 2*pi), then RETURN and repeat.
+        # Any fresh valid detection + /cmd_vel_AI aborts every phase
+        # immediately (CV > SCAN > IDLE_TARGET > FREEZE).
+        {"enable_scan_when_no_detection": True},
+        {"scan_amplitude_deg": 60.0},
+        {"scan_yaw_rate_deg_s": 30.0},
+        {"scan_spin_timeout": 15.0},
+        {"scan_spin_rate_deg_s": 30.0},
+        {"scan_spin_direction": 1.0},
+        {"scan_center_offset_deg": 0.0},
+        {"scan_pitch_mode": "hold_entry"},
+        {"scan_pitch_static": 0.0},
+        {"scan_require_match": True},
+        {"scan_game_progress_index": 5},
+        {"scan_match_progress_value": 4},
+        {"scan_match_start_delay": 20.0},
+        # "match_start": sweep center = yaw AT the game_progress -> 4
+        # transition (re-captured every match start; the 10 s delay only
+        # postpones the loop, not this reference). "boot": yaw at the first
+        # /micro_status after boot.
+        {"scan_center_source": "match_start"},
+        # Watchdog: re-seed if the turret is not following the scan command.
+        {"scan_follow_error_limit_deg": 45.0},
 
         # Fallback if /turret/idle_target or TF is unavailable.
         {"freeze_when_no_detection": True},
@@ -344,8 +375,8 @@ def generate_launch_description():
         # Must match micro_pitch_lock_opposite_sign in the autoaim params above,
         # otherwise the pitch-error numbers in the debug overlay are sign-flipped.
         {"micro_pitch_feedback_opposite_sign": False},
-        {"fire_lock_yaw": 0.04},
-        {"fire_lock_pitch": 0.05},
+        {"fire_lock_yaw": 0.05},
+        {"fire_lock_pitch": 0.04},
     ]
 
     # Camera selection: set DEFAULT_CAMERA above, or override with camera:=zed

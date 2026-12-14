@@ -1,0 +1,73 @@
+header:
+  stamp:
+    sec: 1797007761
+    nanosec: 806498000
+  frame_id: camera_color_optical_frame
+detections:
+- header:
+    stamp:
+      sec: 1797007761
+      nanosec: 806498000
+    frame_id: camera_color_optical_frame
+  results:
+  - hypothesis:
+      class_id: ripe_strawberry
+      score: 0.7676874399185181
+    pose:
+      pose:
+        position:
+          x: 0.0
+          y: 0.0
+          z: 0.0
+        orientation:
+          x: 0.0
+          y: 0.0
+          z: 0.0
+          w: 1.0
+      covariance:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+  bbox:
+    center:
+      position:
+        x: 1025.0
+        y: 756.0
+      theta: 0.0
+    size_x: 16.0
+    size_y: 22.0
+  id: ''
+---

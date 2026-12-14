@@ -1,0 +1,139 @@
+header:
+  stamp:
+    sec: 1797007654
+    nanosec: 279177000
+  frame_id: camera_color_optical_frame
+detections:
+- header:
+    stamp:
+      sec: 1797007654
+      nanosec: 279177000
+    frame_id: camera_color_optical_frame
+  results:
+  - hypothesis:
+      class_id: ripe_strawberry
+      score: 0.6406351923942566
+    pose:
+      pose:
+        position:
+          x: 0.0
+          y: 0.0
+          z: 0.0
+        orientation:
+          x: 0.0
+          y: 0.0
+          z: 0.0
+          w: 1.0
+      covariance:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+  bbox:
+    center:
+      position:
+        x: 921.5
+        y: 702.0
+      theta: 0.0
+    size_x: 21.0
+    size_y: 26.0
+  id: ''
+- header:
+    stamp:
+      sec: 1797007654
+      nanosec: 279177000
+    frame_id: camera_color_optical_frame
+  results:
+  - hypothesis:
+      class_id: ripe_with_wasp_sticker
+      score: 0.26970988512039185
+    pose:
+      pose:
+        position:
+          x: 0.0
+          y: 0.0
+          z: 0.0
+        orientation:
+          x: 0.0
+          y: 0.0
+          z: 0.0
+          w: 1.0
+      covariance:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+  bbox:
+    center:
+      position:
+        x: 1034.0
+        y: 635.5
+      theta: 0.0
+    size_x: 6.0
+    size_y: 7.0
+  id: ''
+---

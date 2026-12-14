@@ -127,6 +127,10 @@ install(DIRECTORY launch/
   DESTINATION share/${PROJECT_NAME}/launch
 )
 
+install(DIRECTORY rviz/
+  DESTINATION share/${PROJECT_NAME}/rviz
+)
+
 # NOTE: the TensorRT engine is intentionally NOT installed with the package.
 # It lives outside the workspace. Point to it with the engine_path launch arg
 # or the AUTOAIM_ENGINE_PATH env var.
@@ -135,6 +139,8 @@ install(PROGRAMS
   viewer_node.py
   serial_bridge.py
   zed_detector.py
+  viewer_educational.py
+  zed_detector_educational.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
