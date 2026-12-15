@@ -61,11 +61,13 @@ import pyzed.sl as sl
 import rclpy
 import tensorrt as trt
 from cv_bridge import CvBridge
+from geometry_msgs.msg import TransformStamped
 from pycuda.compiler import SourceModule
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
 from rclpy.time import Time as RclpyTime
 from sensor_msgs.msg import CameraInfo, Image, Imu
+from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from vision_msgs.msg import Detection2D, Detection2DArray, ObjectHypothesisWithPose
 from strawberry.msg import StrawberryDetection, StrawberryDetectionArray
 
@@ -480,6 +482,16 @@ class ZedStrawberryDetectorNode(Node):
             self.img_pub = self.create_publisher(Image, self.image_topic, 1)
         self.cam_info_pub = self.create_publisher(CameraInfo, "/camera_info", cam_info_qos)
 
+        # TF broadcasters to visualize both the camera frame and detected strawberries in RViz2:
+        self.tf_broadcaster = TransformBroadcaster(self)
+        self.static_tf_broadcaster = StaticTransformBroadcaster(self)
+        cam_tf = TransformStamped()
+        cam_tf.header.stamp = self.get_clock().now().to_msg()
+        cam_tf.header.frame_id = "world"
+        cam_tf.child_frame_id = self.frame_id
+        cam_tf.transform.rotation.w = 1.0
+        self.static_tf_broadcaster.sendTransform(cam_tf)
+
         # CvBridge converts between OpenCV/NumPy image arrays and ROS `sensor_msgs/Image`.
         self.bridge = CvBridge()
         self.frame_count = 0
@@ -493,7 +505,7 @@ class ZedStrawberryDetectorNode(Node):
         # Disable ZED stereo depth computation (`DEPTH_MODE.NONE`): YOLO segmentation
         # only needs the 2D RGB left image, and turning depth off saves lots of GPU time.
         params.depth_mode = sl.DEPTH_MODE.NEURAL
-        params.coordinate_system = sl.COORDINATE_SYSTEM.RIGHT_HANDED_Z_UP
+        params.coordinate_system = sl.COORDINATE_SYSTEM.IMAGE 
         params.coordinate_units = sl.UNIT.METER
         # Flip image 180 degrees in hardware/SDK if the camera is mounted upside-down.
         params.camera_image_flip = sl.FLIP_MODE.ON if self.image_flip else sl.FLIP_MODE.OFF
@@ -539,8 +551,10 @@ class ZedStrawberryDetectorNode(Node):
 
         self.initial_orientation = None
         # Reusable ZED SDK image container (`sl.Mat`) that holds the grabbed CPU frame.
-        self.mat_cpu = sl.Mat()
+        self.mat_cpu = sl.Mat()  
         self.depth_mat=sl.Mat()
+        self.runtime=sl.RuntimeParameters()
+        self.runtime.confidence_threshold=50 
         self.running = True
 
         # Start `self.loop` in a background daemon thread (`daemon=True` ensures the
@@ -943,6 +957,7 @@ class ZedStrawberryDetectorNode(Node):
 
             # For each surviving strawberry detection, reconstruct its pixel mask and
             # pack both ROS messages (`Detection2D` and `StrawberryDetection`).
+            tf_msgs = []
             if boxes is not None and len(indices) > 0:
                 proto = self._proto_output_as_chw()
                 for raw_i in np.array(indices).flatten()[:MAX_DETECTIONS]:
@@ -969,13 +984,41 @@ class ZedStrawberryDetectorNode(Node):
                     mask_u8 = self._decode_instance_mask(
                         coeffs[raw_i], proto, L_i, T_i, R_i, B_i
                     )
-                    zone = xyz[T_i:B_i, L_i:R_i, :3]
-                    values = zone[mask_u8>0]
+                    mx=int(W_i*0.30)
+                    my=int(H_i*0.30)
+                    x1_c, x2_c= L_i + mx, R_i-mx
+                    y1_c, y2_c= T_i + my , B_i - my
+                    if x2_c -x1_c <4:
+                        cx= (L_i + R_i )//2
+                        x1_c, x2_c= max(0, cx-2), min(self.native_w, cx + 2)
+                    if y2_c -y1_c < 4:
+                        cy=(T_i + B_i)//2
+                        y1_c, y2_c=max(0, cy-2), min(self.native_h, cy+2)
+                    #mask_in=cv2.erode(mask_u8, np.ones((5,5), np.uint8))
+                    #if np.count_nonzero(mask_in)< 10:
+                     #   mask_in=mask_u8
+                    #zone = xyz[T_i:B_i, L_i:R_i, :3]
+                    #values = zone[mask_in>0]
+                    zone=xyz[y1_c:y2_c, x1_c:x2_c, :3]
+                    values = zone.reshape(-1,3)
                     values = values[np.isfinite(values).all(axis=1)]
                     dist   =  np.linalg.norm(values, axis=1)
-                    dist = dist[dist>0]
-                    dist   = float(np.percentile(dist,30)) if len(dist)>10 else float("nan") 
 
+                    valid_dist_mask = dist > 0
+                    dist = dist[valid_dist_mask]
+                    dist   = float(np.median(dist)) if len(dist)>5 else float("nan") 
+
+                    if math.isfinite(dist):
+                        px, py, pz = np.median(values[valid_dist_mask], axis=0)
+                        tf_msg = TransformStamped()
+                        tf_msg.header.stamp = now_msg
+                        tf_msg.header.frame_id = self.frame_id
+                        tf_msg.child_frame_id = f"strawberry_{len(tf_msgs)}"
+                        tf_msg.transform.translation.x = float(px)
+                        tf_msg.transform.translation.y = float(py)
+                        tf_msg.transform.translation.z = float(pz)
+                        tf_msg.transform.rotation.w = 1.0
+                        tf_msgs.append(tf_msg)
                     # 1) Populate standard ROS `vision_msgs/Detection2D` (center + size + class):
                     det = Detection2D()
                     det.header.stamp = now_msg
@@ -1010,7 +1053,9 @@ class ZedStrawberryDetectorNode(Node):
                     smsg.mask.header.frame_id = self.frame_id
                     seg_array_msg.detections.append(smsg)
 
-            # Publish segmentation detections and 2D bounding boxes on every frame.
+             # Publish segmentation detections, 2D bounding boxes, and TF frames on every frame.
+            if tf_msgs:
+                self.tf_broadcaster.sendTransform(tf_msgs)
             self.seg_pub.publish(seg_array_msg)
             self.bbox_pub.publish(det_array_msg)
 

@@ -83,5 +83,5 @@ def generate_launch_description():
             name="strawberry_viewer",
             output="screen",
             condition=IfCondition(viewer),
-        ),
+        ), 
     ])
